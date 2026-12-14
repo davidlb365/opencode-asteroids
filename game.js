@@ -176,6 +176,70 @@ class ShootingStar extends Asteroid {
   }
 }
 
+// ── Skins de la nave ──────────────────────────────────────────────────────────
+// Solo cosmético: todas comparten nariz (20, 0), radio e hitbox.
+const SKINS = [
+  {
+    name: 'CLÁSICA', stroke: '#fff', fill: null,
+    flame: 'rgba(255, 130, 0, 0.85)', flameX: -8,
+    points: [[20, 0], [-12, -9], [-7, 0], [-12, 9]],
+  },
+  {
+    name: 'DARDO', stroke: '#00e5ff', fill: 'rgba(0, 229, 255, 0.15)',
+    flame: 'rgba(0, 229, 255, 0.85)', flameX: -5,
+    points: [[20, 0], [-10, -6], [-5, 0], [-10, 6]],
+  },
+  {
+    name: 'INTERCEPTORA', stroke: '#ffd700', fill: 'rgba(255, 215, 0, 0.15)',
+    flame: 'rgba(255, 90, 0, 0.9)', flameX: -12,
+    points: [[20, 0], [-14, -12], [-8, -4], [-12, 0], [-8, 4], [-14, 12]],
+  },
+  {
+    name: 'ESPECTRO', stroke: '#c586ff', fill: 'rgba(197, 134, 255, 0.15)',
+    flame: 'rgba(255, 80, 200, 0.85)', flameX: -7,
+    points: [[20, 0], [-2, -11], [-10, -7], [-7, 0], [-10, 7], [-2, 11]],
+  },
+];
+
+const SKIN_STORAGE_KEY = 'asteroids.skinIndex';
+
+function loadSkinIndex() {
+  try {
+    const parsed = Number.parseInt(window.localStorage.getItem(SKIN_STORAGE_KEY), 10);
+    return Number.isInteger(parsed) && parsed >= 0 && parsed < SKINS.length ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveSkinIndex() {
+  try {
+    window.localStorage.setItem(SKIN_STORAGE_KEY, String(skinIndex));
+  } catch {
+    // Sin almacenamiento disponible: la skin dura solo la sesión.
+  }
+}
+
+// Preferencia global: no vive en Ship, así sobrevive a reset/initGame.
+let skinIndex = loadSkinIndex();
+
+function currentSkin() {
+  return SKINS[skinIndex];
+}
+
+function cycleSkin() {
+  skinIndex = (skinIndex + 1) % SKINS.length;
+  saveSkinIndex();
+}
+
+function traceSkinPath(skin) {
+  ctx.beginPath();
+  ctx.moveTo(skin.points[0][0], skin.points[0][1]);
+  for (let i = 1; i < skin.points.length; i++)
+    ctx.lineTo(skin.points[i][0], skin.points[i][1]);
+  ctx.closePath();
+}
+
 // ── Ship ──────────────────────────────────────────────────────────────────────
 const SPEED_DURATION   = 5;  // s
 const SPEED_MULTIPLIER = 2;
@@ -240,29 +304,29 @@ class Ship {
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
+    const skin = currentSkin();
+
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth   = 1.5;
-    ctx.lineJoin    = 'round';
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin  = 'round';
 
-    // Silueta clásica: triángulo con muesca trasera
-    ctx.beginPath();
-    ctx.moveTo( 20,  0);   // nariz
-    ctx.lineTo(-12, -9);   // ala izquierda
-    ctx.lineTo( -7,  0);   // muesca trasera
-    ctx.lineTo(-12,  9);   // ala derecha
-    ctx.closePath();
+    traceSkinPath(skin);
+    if (skin.fill) {
+      ctx.fillStyle = skin.fill;
+      ctx.fill();
+    }
+    ctx.strokeStyle = skin.stroke;
     ctx.stroke();
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
       ctx.beginPath();
-      ctx.moveTo(-8, -4);
-      ctx.lineTo(-8 - rand(6, 14), 0);
-      ctx.lineTo(-8,  4);
-      ctx.strokeStyle = 'rgba(255, 130, 0, 0.85)';
+      ctx.moveTo(skin.flameX, -4);
+      ctx.lineTo(skin.flameX - rand(6, 14), 0);
+      ctx.lineTo(skin.flameX, 4);
+      ctx.strokeStyle = skin.flame;
       ctx.stroke();
     }
 
@@ -406,6 +470,8 @@ function killShip() {
 
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
+  if (pressed('KeyC')) cycleSkin();
+
   if (state === 'gameover') {
     if (pressed('Space')) initGame();
     particles.forEach(p => p.update(dt));
@@ -488,18 +554,22 @@ function update(dt) {
 
 // ── Draw ──────────────────────────────────────────────────────────────────────
 function drawLifeIcon(x, y) {
+  const skin = currentSkin();
+  const scale = 0.45;
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-Math.PI / 2);
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth   = 1.2;
-  ctx.lineJoin    = 'round';
-  ctx.beginPath();
-  ctx.moveTo( 9,  0);
-  ctx.lineTo(-6, -5);
-  ctx.lineTo(-3,  0);
-  ctx.lineTo(-6,  5);
-  ctx.closePath();
+  ctx.scale(scale, scale);
+  ctx.lineWidth = 1.2 / scale;   // compensa la escala para mantener ~1.2 px
+  ctx.lineJoin  = 'round';
+
+  traceSkinPath(skin);
+  if (skin.fill) {
+    ctx.fillStyle = skin.fill;
+    ctx.fill();
+  }
+  ctx.strokeStyle = skin.stroke;
   ctx.stroke();
   ctx.restore();
 }
@@ -523,6 +593,8 @@ function drawHUD() {
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
+  ctx.textAlign = 'left';
+  ctx.fillText(`SKIN: ${currentSkin().name}  [C]`, 14, H - 14);
 }
 
 function drawOverlay(title, sub) {
