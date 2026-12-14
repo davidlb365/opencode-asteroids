@@ -243,8 +243,6 @@ function traceSkinPath(skin) {
 // ── Ship ──────────────────────────────────────────────────────────────────────
 const SPEED_DURATION   = 5;  // s
 const SPEED_MULTIPLIER = 2;
-const TRIPLE_DURATION  = 5;     // s
-const TRIPLE_SPREAD    = 0.12;  // rad (~7°) a cada lado
 
 class Ship {
   constructor() { this.reset(); }
@@ -260,7 +258,6 @@ class Ship {
     this.invincible    = 3;
     this.shootCooldown = 0;
     this.speedTimer    = 0;
-    this.tripleTimer   = 0;
     this.dead          = false;
   }
 
@@ -269,7 +266,6 @@ class Ship {
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedTimer    > 0) this.speedTimer    -= dt;
-    if (this.tripleTimer   > 0) this.tripleTimer   -= dt;
 
     const ROT    = 3.5;   // rad/s
     const THRUST = 260 * (this.speedTimer > 0 ? SPEED_MULTIPLIER : 1);  // px/s²
@@ -294,10 +290,6 @@ class Ship {
     this.speedTimer = SPEED_DURATION;
   }
 
-  activateTripleShot() {
-    this.tripleTimer = TRIPLE_DURATION;
-  }
-
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
@@ -315,8 +307,6 @@ class Ship {
     if (this.dead) return;
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
-
-    const skin = currentSkin();
 
     ctx.save();
     ctx.translate(this.x, this.y);
@@ -378,17 +368,11 @@ class Particle {
   }
 }
 
-// ── Power-up ──────────────────────────────────────────────────────────────────
-const POWERUP_TYPES = {
-  speed:  { letter: 'V', color: '#00e5ff' },
-  triple: { letter: 'T', color: '#ff9f1c' },
-};
-
+// ── Power-up Velocidad ────────────────────────────────────────────────────────
 class PowerUp {
   constructor(x, y, type = 'speed') {
     this.x      = x;
     this.y      = y;
-    this.type   = POWERUP_TYPES[type] ? type : 'speed';
     this.radius = 14;
     this.ttl    = 10;
     this.dead   = false;
@@ -400,7 +384,6 @@ class PowerUp {
   }
 
   draw() {
-    const { letter, color } = POWERUP_TYPES[this.type];
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.strokeStyle = color;
@@ -412,7 +395,7 @@ class PowerUp {
     ctx.font         = 'bold 15px monospace';
     ctx.textAlign    = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(letter, 0, 1);
+    ctx.fillText('V', 0, 1);
     ctx.restore();
   }
 }
@@ -540,10 +523,7 @@ function update(dt) {
         score += a.points ?? POINTS[a.size];
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
-        if (powerups.length === 0) {
-          const type = Math.random() < 0.5 ? 'speed' : 'triple';
-          powerups.push(new PowerUp(a.x, a.y, type));
-        }
+        if (powerups.length === 0) powerups.push(new PowerUp(a.x, a.y));
       }
     }
   }
@@ -554,8 +534,7 @@ function update(dt) {
   for (const p of powerups) {
     if (!p.dead && dist(ship, p) < ship.radius + p.radius) {
       p.dead = true;
-      if (p.type === 'triple') ship.activateTripleShot();
-      else ship.activateSpeed();
+      ship.activateSpeed();
       explode(p.x, p.y, 8);
     }
   }
@@ -565,11 +544,19 @@ function update(dt) {
   if (ship.invincible <= 0) {
     for (const a of asteroids) {
       if (dist(ship, a) < ship.radius + a.radius * 0.82) {
-        killShip();
+        if (ship.consumeShield()) {
+          // El escudo absorbe el impacto: sin split ni puntos, y con gracia breve
+          a.dead = true;
+          ship.invincible = 1;
+          explode(a.x, a.y, a.size * 5);
+        } else {
+          killShip();
+        }
         break;
       }
     }
   }
+  asteroids = asteroids.filter(a => !a.dead);
 
   // Nivel completado
   if (asteroids.length === 0) nextLevel();
@@ -607,12 +594,6 @@ function drawHUD() {
   if (ship.speedTimer > 0) {
     ctx.fillStyle = POWERUP_TYPES.speed.color;
     ctx.fillText(`VELOCIDAD ${Math.ceil(ship.speedTimer)}s`, 14, 46);
-    ctx.fillStyle = '#fff';
-  }
-
-  if (ship.tripleTimer > 0) {
-    ctx.fillStyle = POWERUP_TYPES.triple.color;
-    ctx.fillText(`TRIPLE ${Math.ceil(ship.tripleTimer)}s`, 14, 66);
     ctx.fillStyle = '#fff';
   }
 
