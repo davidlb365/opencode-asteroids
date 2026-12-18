@@ -1,4 +1,5 @@
-name: opencode
+
+name: OpenCode Agent
 
 on:
   issue_comment:
@@ -7,26 +8,26 @@ on:
     types: [created]
 
 jobs:
-  opencode:
-    if: |
-      contains(github.event.comment.body, '/oc') ||
-      contains(github.event.comment.body, '/opencode')
+  harness:
     runs-on: ubuntu-latest
+
     permissions:
-      id-token: write
-      contents: read
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 1
-          persist-credentials: false
+      - uses: actions/checkout@v7
 
-      - name: Run OpenCode
-        uses: dceoy/opencode-action@v1
+      - uses: maxgfr/harness-action@v2
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         with:
+          harness: opencode
           model: opencode/deepseek-v4.1-flash-free
-          runtime: v2
+          trigger_phrase: '/oc, /opencode'
+          open_pr: true
+          allow_bash: |
+            npm test*
+            npm run lint*
