@@ -243,6 +243,9 @@ function traceSkinPath(skin) {
 // ── Ship ──────────────────────────────────────────────────────────────────────
 const SPEED_DURATION   = 5;  // s
 const SPEED_MULTIPLIER = 2;
+const TRIPLE_DURATION  = 5;     // s
+const TRIPLE_SPREAD    = 0.12;  // rad (~7°) a cada lado
+const SHIELD_DURATION  = 8;  // s
 
 class Ship {
   constructor() { this.reset(); }
@@ -258,6 +261,8 @@ class Ship {
     this.invincible    = 3;
     this.shootCooldown = 0;
     this.speedTimer    = 0;
+    this.tripleTimer   = 0;
+    this.shieldTimer   = 0;
     this.dead          = false;
   }
 
@@ -266,6 +271,8 @@ class Ship {
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedTimer    > 0) this.speedTimer    -= dt;
+    if (this.tripleTimer   > 0) this.tripleTimer   -= dt;
+    if (this.shieldTimer   > 0) this.shieldTimer   -= dt;
 
     const ROT    = 3.5;   // rad/s
     const THRUST = 260 * (this.speedTimer > 0 ? SPEED_MULTIPLIER : 1);  // px/s²
@@ -290,6 +297,20 @@ class Ship {
     this.speedTimer = SPEED_DURATION;
   }
 
+  activateTripleShot() {
+    this.tripleTimer = TRIPLE_DURATION;
+  }
+
+  activateShield() {
+    this.shieldTimer = SHIELD_DURATION;
+  }
+
+  consumeShield() {
+    if (this.shieldTimer <= 0) return false;
+    this.shieldTimer = 0;
+    return true;
+  }
+
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
@@ -307,6 +328,22 @@ class Ship {
     if (this.dead) return;
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
+
+    // Escudo: parpadea en los últimos 2 s
+    if (this.shieldTimer > 0 &&
+        !(this.shieldTimer <= 2 && Math.floor(this.shieldTimer * 8) % 2 === 1)) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 26, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.12)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const skin = currentSkin();
 
     ctx.save();
     ctx.translate(this.x, this.y);
@@ -368,11 +405,17 @@ class Particle {
   }
 }
 
-// ── Power-up Velocidad ────────────────────────────────────────────────────────
+// ── Power-ups ─────────────────────────────────────────────────────────────────
+const POWERUP_TYPES = {
+  speed:  { letter: 'V', color: '#00e5ff' },
+  triple: { letter: 'T', color: '#ff9f1c' },
+  shield: { letter: 'E', color: '#4ade80' },
+};
 class PowerUp {
   constructor(x, y, type = 'speed') {
     this.x      = x;
     this.y      = y;
+    this.type   = POWERUP_TYPES[type] ? type : 'speed';
     this.radius = 14;
     this.ttl    = 10;
     this.dead   = false;
@@ -384,6 +427,7 @@ class PowerUp {
   }
 
   draw() {
+    const { letter, color } = POWERUP_TYPES[this.type];
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.strokeStyle = color;
@@ -395,7 +439,7 @@ class PowerUp {
     ctx.font         = 'bold 15px monospace';
     ctx.textAlign    = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('V', 0, 1);
+    ctx.fillText(letter, 0, 1);
     ctx.restore();
   }
 }
@@ -523,7 +567,10 @@ function update(dt) {
         score += a.points ?? POINTS[a.size];
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
-        if (powerups.length === 0) powerups.push(new PowerUp(a.x, a.y));
+        if (powerups.length === 0) {
+          const type = ['speed', 'triple', 'shield'][Math.floor(Math.random() * 3)];
+          powerups.push(new PowerUp(a.x, a.y, type));
+        }
       }
     }
   }
@@ -534,7 +581,9 @@ function update(dt) {
   for (const p of powerups) {
     if (!p.dead && dist(ship, p) < ship.radius + p.radius) {
       p.dead = true;
-      ship.activateSpeed();
+      if (p.type === 'triple') ship.activateTripleShot();
+      else if (p.type === 'shield') ship.activateShield();
+      else ship.activateSpeed();
       explode(p.x, p.y, 8);
     }
   }
@@ -594,6 +643,18 @@ function drawHUD() {
   if (ship.speedTimer > 0) {
     ctx.fillStyle = POWERUP_TYPES.speed.color;
     ctx.fillText(`VELOCIDAD ${Math.ceil(ship.speedTimer)}s`, 14, 46);
+    ctx.fillStyle = '#fff';
+  }
+
+  if (ship.tripleTimer > 0) {
+    ctx.fillStyle = POWERUP_TYPES.triple.color;
+    ctx.fillText(`TRIPLE ${Math.ceil(ship.tripleTimer)}s`, 14, 66);
+    ctx.fillStyle = '#fff';
+  }
+
+  if (ship.shieldTimer > 0) {
+    ctx.fillStyle = POWERUP_TYPES.shield.color;
+    ctx.fillText(`ESCUDO ${Math.ceil(ship.shieldTimer)}s`, 14, 86);
     ctx.fillStyle = '#fff';
   }
 
