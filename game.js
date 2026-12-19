@@ -177,7 +177,8 @@ class ShootingStar extends Asteroid {
 }
 
 // ── Skins de la nave ──────────────────────────────────────────────────────────
-// Solo cosmético: todas comparten nariz (20, 0), radio e hitbox.
+// `scale` y `scoreMultiplier` son opcionales (por defecto 1).
+// Todas comparten nariz (20, 0) y radio base 12 antes de aplicar `scale`.
 const SKINS = [
   {
     name: 'CLÁSICA', stroke: '#fff', fill: null,
@@ -198,6 +199,12 @@ const SKINS = [
     name: 'ESPECTRO', stroke: '#c586ff', fill: 'rgba(197, 134, 255, 0.15)',
     flame: 'rgba(255, 80, 200, 0.85)', flameX: -7,
     points: [[20, 0], [-2, -11], [-10, -7], [-7, 0], [-10, 7], [-2, 11]],
+  },
+  {
+    name: 'MORADA', stroke: '#b84dff', fill: 'rgba(184, 77, 255, 0.2)',
+    flame: 'rgba(200, 100, 255, 0.9)', flameX: -9,
+    scale: 2, scoreMultiplier: 2,
+    points: [[20, 0], [-12, -11], [-8, 0], [-12, 11]],
   },
 ];
 
@@ -225,6 +232,14 @@ let skinIndex = loadSkinIndex();
 
 function currentSkin() {
   return SKINS[skinIndex];
+}
+
+function currentScale() {
+  return currentSkin().scale ?? 1;
+}
+
+function currentScoreMultiplier() {
+  return currentSkin().scoreMultiplier ?? 1;
 }
 
 function cycleSkin() {
@@ -256,7 +271,6 @@ class Ship {
     this.angle  = -Math.PI / 2;
     this.vx     = 0;
     this.vy     = 0;
-    this.radius = 12;
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
@@ -264,6 +278,10 @@ class Ship {
     this.tripleTimer   = 0;
     this.shieldTimer   = 0;
     this.dead          = false;
+  }
+
+  get radius() {
+    return 12 * currentScale();
   }
 
   update(dt) {
@@ -314,7 +332,7 @@ class Ship {
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
-    const NOSE = 21;
+    const NOSE = 21 * currentScale();
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
     if (this.tripleTimer > 0) {
@@ -334,7 +352,7 @@ class Ship {
         !(this.shieldTimer <= 2 && Math.floor(this.shieldTimer * 8) % 2 === 1)) {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(this.x, this.y, 26, 0, Math.PI * 2);
+      ctx.arc(this.x, this.y, 26 * currentScale(), 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(74, 222, 128, 0.12)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
@@ -344,11 +362,13 @@ class Ship {
     }
 
     const skin = currentSkin();
+    const scale = currentScale();
 
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.lineWidth = 1.5;
+    ctx.scale(scale, scale);
+    ctx.lineWidth = 1.5 / scale;
     ctx.lineJoin  = 'round';
 
     traceSkinPath(skin);
@@ -564,7 +584,7 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += a.points ?? POINTS[a.size];
+        score += (a.points ?? POINTS[a.size]) * currentScoreMultiplier();
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
         if (powerups.length === 0) {
@@ -614,7 +634,7 @@ function update(dt) {
 // ── Draw ──────────────────────────────────────────────────────────────────────
 function drawLifeIcon(x, y) {
   const skin = currentSkin();
-  const scale = 0.45;
+  const scale = 0.45 / (skin.scale ?? 1);
 
   ctx.save();
   ctx.translate(x, y);
@@ -665,7 +685,9 @@ function drawHUD() {
     drawLifeIcon(W - 16 - i * 22, 18);
 
   ctx.textAlign = 'left';
-  ctx.fillText(`SKIN: ${currentSkin().name}  [C]`, 14, H - 14);
+  const mult = currentScoreMultiplier();
+  const multLabel = mult > 1 ? `  x${mult} PUNTOS` : '';
+  ctx.fillText(`SKIN: ${currentSkin().name}${multLabel}  [C]`, 14, H - 14);
 }
 
 function drawOverlay(title, sub) {

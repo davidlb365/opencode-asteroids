@@ -21,7 +21,7 @@ No hay `package.json`, lint, typecheck ni CI. No inventar comandos de build/test
 
 - Sin módulos ni exports: no usar `import`/`export` sin convertir también `index.html`. El script asume DOM listo y ejecuta `initGame()` + `requestAnimationFrame(loop)` al cargar.
 - Tamaño duplicado: `width`/`height` del canvas en `index.html` y constantes `W`/`H` en `game.js`. Cambiar uno sin el otro rompe el juego.
-- `README.md` miente en la descripción: promete power-ups y estrella fugaz que **no existen** en `game.js`. Confiar en el código, no en el README.
+- `README.md` está al día: power-ups, estrella fugaz y skins (`SKINS`, tecla `C`) sí existen en `game.js`. La skin `MORADA` es la única con `scale: 2` y `scoreMultiplier: 2`; el radio de la nave (`Ship.radius`), la nariz de disparo, el escudo y el icono de vidas leen la escala de la skin activa.
 - Mundo toroidal vía `wrap(v, max)` para nave, balas y asteroides — pero `Particle` no envuelve (muere por TTL) y las colisiones (`dist()` euclídeo) ignoran el borde: no hay distancia toroidal.
 - Tamaño de asteroide invertido a la intuición: `3`=grande, `2`=mediano, `1`=pequeño; arreglos `RADII`/`SPEEDS`/`POINTS` indexados por tamaño con índice `0` sin usar. `split()` genera 2 de `size-1`; nave vs asteroide usa hitbox reducida `radius * 0.82`.
 - Input: `pressed(code)` consume `justPressed` al leerlo (un disparo por pulsación, sin auto-repeat sosteniendo Espacio) y `keydown` previene default en flechas/Espacio. Llamar `pressed()` dos veces para la misma tecla en un frame pierde el evento.
