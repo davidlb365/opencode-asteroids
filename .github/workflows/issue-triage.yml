@@ -110,8 +110,6 @@ jobs:
           PYEOF
 
       - name: Apply labels and format issue
-        permissions:
-          issues: write
         env:
           CLASSIFICATION_FILE: ${{ runner.temp }}/classification.json
         uses: actions/github-script@v7
